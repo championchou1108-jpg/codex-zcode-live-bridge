@@ -1,0 +1,13 @@
+{
+  "name": "codex-zcode-live-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "probe": "node src/probe.js"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
