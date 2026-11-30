@@ -1,6 +1,17 @@
-# Codex ↔ ZCode live bridge
+# Codex ↔ ZCode Live Bridge
 
-把消息送进 **ZCode Desktop 正在运行的原生会话**，并让 ZCode 从该会话向指定 **Codex Desktop 对话**主动回报。两侧的派工、过程和结果保留在各自可见的对话中。
+**Connect active Codex Desktop and ZCode Desktop conversations on the same Windows PC.** Send tasks to a native ZCode session and route its reports back to a designated Codex conversation, keeping the work visible in both apps.
+
+将任务发送到 **ZCode Desktop 正在运行的原生会话**，并将结果回报到指定的 **Codex Desktop 对话**。派工、过程和结果都保留在各自可见的对话中。
+
+```text
+Codex 对话 ──任务──▶ ZCode 原生会话
+Codex 对话 ◀──回报── ZCode 原生会话
+```
+
+- **适合谁 / Who is it for:** 希望在本机协调 Codex 与 ZCode 对话的 Windows 用户。
+- **运行要求 / Requirements:** Windows、Node.js 22+，以及已登录的 Codex Desktop 和 ZCode Desktop。
+- **使用前注意 / Compatibility:** 依赖两个桌面应用的内部接口，应用升级可能需要调整；忙碌时使用 `startNow` 会中断 ZCode 会话当前轮次。
 
 ## 工作方式
 
