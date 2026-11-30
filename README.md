@@ -1,0 +1,49 @@
+# Codex ↔ ZCode live bridge
+
+把消息送进 **ZCode Desktop 正在运行的原生会话**，并让 ZCode 从该会话向指定 **Codex Desktop 对话**主动回报。两侧的派工、过程和结果保留在各自可见的对话中。
+
+## 工作方式
+
+```text
+Codex 对话 → MCP/CLI → 127.0.0.1 CDP → ZCode renderer Host 服务 → 指定 ZCode 会话
+ZCode 会话 → 本机回环 HTTP + 会话令牌 → Codex app tools pipe → 指定 Codex 对话
+```
+
+正向使用 ZCode 的 `sendConversationCommandV4`，不是启动一个独立的 `zcode -p` 进程。反向服务只绑定 `127.0.0.1`，根据本地配置把回报送到固定的主控或验收对话。`requestedDelivery=startNow` 可以在 ZCode 忙时立即另起一轮，**会中断该会话当前轮次**；`guide` 可能先排队，不能作为直达保证。
+
+这里调用的是 ZCode Desktop 和 Codex Desktop 的内部接口。应用升级后可能需要调整桥接。复制仓库只复制程序；登录态、会话历史、项目文件、路由令牌和 Codex 对话 ID 都需要在新电脑本地重新建立。
+
+## 新电脑安装（Windows）
+
+1. 安装 Node.js 22 或更高版本、Codex Desktop 和 ZCode Desktop，并在两款桌面应用登录。克隆本仓库，运行 `node --test`。
+2. 完全退出 ZCode 后，以本机回环调试端口启动，例如：`& 'D:\ZCode\ZCode.exe' --remote-debugging-address=127.0.0.1 --remote-debugging-port=9227`。可改端口并设置环境变量 `ZCODE_CDP_PORT`。调试端口只绑定 `127.0.0.1`，不要转发。
+3. 在 Codex 中注册 MCP：`codex mcp add zcode-live -- node '<仓库绝对路径>\src\mcp.js'`。重开 Codex 对话后用 `zcode_status`、`zcode_sessions` 检查连接。正在运行的 Codex 对话也能直接运行 `node src/cli.js status`。
+4. 在 ZCode 打开目标项目和 worker 对话。记下 ZCode 的 `sess_...` 会话 ID、主控 Codex 对话 ID、验收 Codex 对话 ID。首次配置：`node src/create_push_routes.js <主控UUID> <验收UUID> <一个或多个sess_UUID>`。它创建被 Git 忽略的 `push-routes.local.json`，不会覆盖已有文件。
+5. 从**有 `CODEX_APP_TOOLS_PIPE_PATH` 的活跃 Codex 工具进程**运行 `start_push_daemon.ps1`。`http://127.0.0.1:9239/health` 应返回 `running:true`。普通独立终端没有 Codex app tools pipe，不能启动可用的反向通路。Codex Desktop 重启后需要重新启动该服务。
+6. 对新建的 ZCode 会话运行 `node src/register_push_route.js <sess_UUID> --test=none --workspace='<项目绝对路径>'`，登记路由并把**不含令牌**的回报命令送到该会话。`--test=both` 会让 worker 分别向主控和验收发送测试标记，确认时才使用。
+
+## 日常派工与回报
+
+先用 `node src/cli.js sessions '<项目绝对路径>'` 找到准确会话 ID。对忙碌会话需要立即送达时：
+
+```powershell
+$message | node src/send_now.js '<sess_UUID>' '<项目绝对路径>'
+```
+
+确认回执 `delivery:"startNow"`，然后 `node src/cli.js read '<sess_UUID>' 40 '<项目绝对路径>'` 查看 ZCode 对话。MCP `zcode_send` 也可显式传 `requestedDelivery:"startNow"`；旧 Codex 对话的 MCP 工具列表若未刷新，使用 CLI。普通发送用 `node src/cli.js send`，其回执若是 `queue` 就没有直达。
+
+worker 向 Codex 主控或验收回报：
+
+```powershell
+$report | node src/codex_push_route.js '<sess_UUID>'
+$report | node src/codex_push_route.js '<sess_UUID>' --to=acceptance
+```
+
+`--check` 只检查路由，不发送。`codex_push_route.js` 从本地配置取令牌；不要让模型复制、展示或手抄令牌。回报正文被标记为 worker 输出，不代表用户新授权。主控和验收应各自检查实际证据。
+
+## 边界
+
+- `push-routes.local.json`、`push-runtime.local.json`、日志和 `.env` 均不进 Git。不要把真实会话记录、令牌或报告文件提交到仓库。
+- 创建 ZCode 会话可使用 `src/create_session.js`，它要求明确工作区、provider、model、思考档位、模式、标题和 UTF-8 派工文件。先用 `node src/cli.js models '<项目绝对路径>'` 查可选项。`--mode yolo` 对应 ZCode 完全访问；脚本会读回原生权限验证。
+- 本桥接只把指定消息送往指定会话；不会自动审批 ZCode 的权限请求。正向和反向都依赖应用当前的内部接口以及本机正在运行的桌面实例。
+
