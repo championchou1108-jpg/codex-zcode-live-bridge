@@ -13,6 +13,12 @@ Codex 对话 ◀──回报── ZCode 原生会话
 - **运行要求 / Requirements:** Windows、Node.js 22+，以及已登录的 Codex Desktop 和 ZCode Desktop。
 - **使用前注意 / Compatibility:** 依赖两个桌面应用的内部接口，应用升级可能需要调整；忙碌时使用 `startNow` 会中断 ZCode 会话当前轮次。
 
+## 排障与恢复 / Troubleshooting
+
+应用重启、升级或主控换对话后，先运行 `node src/preflight.js` 检查两段连接。要核对具体项目、worker 和回传目标，见 [排障与恢复手册 / Troubleshooting runbook](docs/troubleshooting.md)。预检通过后，再用一条带唯一测试码的原生对话往返确认。
+
+After an app restart, upgrade, or router change, run `node src/preflight.js` and follow the runbook to verify the exact session and destination. Confirm a real two-way exchange in the desktop conversations before dispatching production work.
+
 ## 工作方式
 
 ```text
@@ -27,11 +33,20 @@ ZCode 会话 → 本机回环 HTTP + 会话令牌 → Codex app tools pipe → �
 ## 新电脑安装（Windows）
 
 1. 安装 Node.js 22 或更高版本、Codex Desktop 和 ZCode Desktop，并在两款桌面应用登录。克隆本仓库，运行 `node --test`。
-2. 完全退出 ZCode 后，以本机回环调试端口启动，例如：`& 'D:\ZCode\ZCode.exe' --remote-debugging-address=127.0.0.1 --remote-debugging-port=9227`。可改端口并设置环境变量 `ZCODE_CDP_PORT`。调试端口只绑定 `127.0.0.1`，不要转发。
+2. 在 PowerShell 运行快捷方式安装脚本，把 `C:\path\to\ZCode.exe` 换成这台电脑的实际路径：
+
+   ```powershell
+   .\install_zcode_bridge_shortcut.ps1 -ZCodeExe 'C:\path\to\ZCode.exe'
+   ```
+
+   安装程序只创建桌面上的 `ZCode Bridge`，不会运行 ZCode，也不会覆盖参数不同的同名快捷方式。可加 `-ShortcutName 'ZCode 桥接启动'` 指定名称。先完全退出 ZCode（包括托盘），再用该快捷方式启动。若自定义 `-Port`，Codex 侧也设置相同的 `ZCODE_CDP_PORT`。端口仅绑定本机回环。
+
 3. 在 Codex 中注册 MCP：`codex mcp add zcode-live -- node '<仓库绝对路径>\src\mcp.js'`。重开 Codex 对话后用 `zcode_status`、`zcode_sessions` 检查连接。正在运行的 Codex 对话也能直接运行 `node src/cli.js status`。
 4. 在 ZCode 打开目标项目和 worker 对话。记下 ZCode 的 `sess_...` 会话 ID、主控 Codex 对话 ID、验收 Codex 对话 ID。首次配置：`node src/create_push_routes.js <主控UUID> <验收UUID> <一个或多个sess_UUID>`。它创建被 Git 忽略的 `push-routes.local.json`，不会覆盖已有文件。
 5. 从**有 `CODEX_APP_TOOLS_PIPE_PATH` 的活跃 Codex 工具进程**运行 `start_push_daemon.ps1`。`http://127.0.0.1:9239/health` 应返回 `running:true`。普通独立终端没有 Codex app tools pipe，不能启动可用的反向通路。Codex Desktop 重启后需要重新启动该服务。
 6. 对新建的 ZCode 会话运行 `node src/register_push_route.js <sess_UUID> --test=none --workspace='<项目绝对路径>'`，登记路由并把**不含令牌**的回报命令送到该会话。`--test=both` 会让 worker 分别向主控和验收发送测试标记，确认时才使用。
+
+如果专用回传接收器未配置，可明确选择已经实测的 **原生桌面派工 + Codex CLI 异步回执**。详见[排障与恢复手册](docs/troubleshooting.md#其他路径与已验证范围)。
 
 ## 日常派工与回报
 
