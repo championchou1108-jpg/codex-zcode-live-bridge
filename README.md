@@ -44,9 +44,9 @@ ZCode 会话 → 本机回环 HTTP + 会话令牌 → Codex app tools pipe → �
 3. 在 Codex 中注册 MCP：`codex mcp add zcode-live -- node '<仓库绝对路径>\src\mcp.js'`。重开 Codex 对话后用 `zcode_status`、`zcode_sessions` 检查连接。正在运行的 Codex 对话也能直接运行 `node src/cli.js status`。
 4. 在 ZCode 打开目标项目和 worker 对话。记下 ZCode 的 `sess_...` 会话 ID、主控 Codex 对话 ID、验收 Codex 对话 ID。首次配置：`node src/create_push_routes.js <主控UUID> <验收UUID> <一个或多个sess_UUID>`。它创建被 Git 忽略的 `push-routes.local.json`，不会覆盖已有文件。
 5. 从**有 `CODEX_APP_TOOLS_PIPE_PATH` 的活跃 Codex 工具进程**运行 `start_push_daemon.ps1`。`http://127.0.0.1:9239/health` 应返回 `running:true`。普通独立终端没有 Codex app tools pipe，不能启动可用的反向通路。Codex Desktop 重启后需要重新启动该服务。
-6. 对新建的 ZCode 会话运行 `node src/register_push_route.js <sess_UUID> --test=none --workspace='<项目绝对路径>'`，登记路由并把**不含令牌**的回报命令送到该会话。`--test=both` 会让 worker 分别向主控和验收发送测试标记，确认时才使用。
+6. 对新建的 ZCode 会话运行 `node src/register_push_route.js <sess_UUID> --controller=<Codex目标UUID> --test=none --workspace='<项目绝对路径>'`，登记路由并把**不含令牌**的回报命令送到该会话。`--test=both` 会让 worker 分别向主控和验收发送测试标记，确认时才使用。
 
-如果专用回传接收器未配置，可明确选择已经实测的 **原生桌面派工 + Codex CLI 异步回执**。详见[排障与恢复手册](docs/troubleshooting.md#其他路径与已验证范围)。
+回报默认直投。接收器离线时，当前发起对话可用 `zcode_wait` 读回。只有明确选择异步回执时才使用 `codex queue`。详见[排障与恢复手册](docs/troubleshooting.md#其他路径与已验证范围)。
 
 ## 日常派工与回报
 
