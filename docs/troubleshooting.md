@@ -38,6 +38,7 @@ node src/preflight.js --workspace '<project path>' --session '<sess_UUID>' --con
 
 ## 其他路径与已验证范围
 
+- **原生桌面派工 + Codex CLI 异步回执**：如果 ZCode Desktop Host 可用而专用反向接收器离线，可以明确选择 CLI 回传。在 ZCode 通过桥接启动入口启动后，已实测 Codex 直接送入原生 ZCode 会话，V4 回执为 `delivery:startNow`，派工和 worker 回复均出现在原生对话。worker 使用 `codex queue --thread <UUID> --message "<receipt>" --resume`，尽管 CLI 报告无法主动唤醒主控，目标 Codex 桌面对话仍实际收到。使用此组合时，核对同一个原生 worker 和目标对话；每次以目标实际收到为准。现有 `preflight.js` 检查的是专用接收器版本，接收器离线时报阻塞符合预期。
 - **本机文件 + Codex CLI 回执**：已经在一个桌面原生会话实测。Codex 写一份含测试码的本地派工文件；启动后的原生 ZCode 会话读取文件，并在原生对话显示内容。worker 使用已安装的 `codex queue --thread <UUID> --message "<receipt>" --resume` 回传，随后在 Codex 目标对话确认收到。`queue` 可能入队成功但无法主动唤醒 Codex，必须读目标会话判断送达。这条路径仍需先触发原生 ZCode 会话，尚未验证从 Codex 自动唤醒它。
 - **ZCode 官方入口**：已授权的 [Remote Control](https://zcode.z.ai/en/docs/remote-control) 或 [Bot Channel](https://zcode.z.ai/en/docs/bot-channel) 可操作桌面任务，可以作为正向替代的候选。部署前需要账号配对，并实测项目、模型和同一个桌面会话。如果用 [ZCode 会话绑定的计划任务](https://zcode.z.ai/en/docs/automations) 领取本机文件，这是异步候选方案，仍需验证是否在同一会话触发、等待时间和重复领取行为。
 - **独立 ZCode app-server**：已实测可以保存和恢复会话，也能通过 Codex CLI 回传。在某些桌面版本和工作区中，独立 app-server 创建的会话没有进入桌面任务索引。仅在明确允许纯后台工作时选用。参见 [ZCode 同类问题](https://github.com/zai-org/feedback/issues/617)。
