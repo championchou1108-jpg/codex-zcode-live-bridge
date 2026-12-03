@@ -11,9 +11,11 @@ node src/preflight.js
 node src/preflight.js --workspace '<project path>' --session '<sess_UUID>' --controller '<Codex thread UUID>' --acceptance '<acceptance thread UUID>'
 ```
 
-第一条只检查基础连接。第二条用实际目标核对 ZCode Desktop Host 的会话清单、路由配置及接收器。没有指定验收对话时可以省略 `--acceptance`，脚本仍会检查当前接收器要求的验收配置是否存在。若要检查另一份本地配置，传入 `--routes '<local JSON path>'`。预检不启动应用或服务，不发送消息。输出不包含令牌、对话 ID、正文或 pipe 路径。退出码 `0` 表示这组检查通过，`2` 表示当前连接或目标未就绪，`1` 表示参数或脚本错误。
+第一条只检查基础连接。第二条用实际目标核对 ZCode Desktop Host 的会话清单、路由配置及接收器。只向主控回传时可省略 `--acceptance`，验收目标只在需要时配置。若要检查另一份本地配置，传入 `--routes '<local JSON path>'`。预检不启动应用或服务，不发送消息。输出不包含令牌、对话 ID、正文或 pipe 路径。退出码 `0` 表示这组检查通过，`2` 表示当前连接或目标未就绪，`1` 表示参数或脚本错误。
 
 重要派工通过 `src/dispatch.js`，它会额外调用鉴权后的接收器检查，确认实际接收器正在使用指定 worker 与目标对话的映射。旧版接收器不支持 `/route/check`，需要在有授权的情况下更新后再用。派给 worker 的回报命令会带 `--expect-thread=<UUID>`，回传时接收器再次核对，避免派工后修改路由导致发错人。`queued`、`admitted` 和目标实际收到是三种不同状态。
+
+每份 `codex_push_route.js` 都读取它所在副本的路由配置。若 worker 路由登记在独立接收器，派工时传入 `--return-client '<该接收器目录>/src/codex_push_route.js'`。派工预检和 worker 收到的回报命令都会使用这一个路径，避免查到同机的旧配置。先检查是否通过本地路由校验，再检查接收器是否在线。
 
 | 观察 | 先检查 | 如何恢复 |
 | --- | --- | --- |
