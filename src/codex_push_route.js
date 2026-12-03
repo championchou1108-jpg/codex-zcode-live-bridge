@@ -15,7 +15,7 @@ if (!/^sess_[0-9a-f-]{36}$/i.test(zcodeSessionId ?? '') || unknownFlags.length |
 const configPath = fileURLToPath(new URL('../push-routes.local.json', import.meta.url));
 const config = JSON.parse(await readFile(configPath, 'utf8'));
 const route = config.routes?.[zcodeSessionId];
-if (!Number.isInteger(config.port) || config.port < 1 || config.port > 65535 || !route || !/^[0-9a-f]{64}$/i.test(route.token ?? '') || !/^[0-9a-f-]{36}$/i.test(route.targetThreadId ?? '') || !/^[0-9a-f-]{36}$/i.test(config.acceptanceThreadId ?? '')) {
+if (!Number.isInteger(config.port) || config.port < 1 || config.port > 65535 || !route || !/^[0-9a-f]{64}$/i.test(route.token ?? '') || !uuid.test(route.targetThreadId ?? '') || (destination === 'acceptance' && !uuid.test(config.acceptanceThreadId ?? ''))) {
   throw new Error('Requested session or destination route is unavailable');
 }
 const targetThreadId = destination === 'acceptance' ? config.acceptanceThreadId : route.targetThreadId;
