@@ -13,6 +13,8 @@ node src/preflight.js --workspace '<project path>' --session '<sess_UUID>' --con
 
 第一条只检查基础连接。第二条用实际目标核对 ZCode Desktop Host 的会话清单、路由配置及接收器。没有指定验收对话时可以省略 `--acceptance`，脚本仍会检查当前接收器要求的验收配置是否存在。若要检查另一份本地配置，传入 `--routes '<local JSON path>'`。预检不启动应用或服务，不发送消息。输出不包含令牌、对话 ID、正文或 pipe 路径。退出码 `0` 表示这组检查通过，`2` 表示当前连接或目标未就绪，`1` 表示参数或脚本错误。
 
+重要派工通过 `src/dispatch.js`，它会额外调用鉴权后的接收器检查，确认实际接收器正在使用指定 worker 与目标对话的映射。旧版接收器不支持 `/route/check`，需要在有授权的情况下更新后再用。派给 worker 的回报命令会带 `--expect-thread=<UUID>`，回传时接收器再次核对，避免派工后修改路由导致发错人。`queued`、`admitted` 和目标实际收到是三种不同状态。
+
 | 观察 | 先检查 | 如何恢复 |
 | --- | --- | --- |
 | `desktop.status=debug_endpoint_unreachable` | 正在运行的 ZCode 是否以预期的本机调试端口启动。普通快捷方式通常不带参数。ZCode 可能缩到托盘，启动第二个实例不能为已有实例补参数。 | 在有权限的情况下使用项目 README 的原生桥启动方式。先确认没有活跃工作，再执行需要重启的操作。 |
@@ -37,6 +39,8 @@ node src/preflight.js --workspace '<project path>' --session '<sess_UUID>' --con
 每次 ZCode 退出重开、Codex 退出重开、主控换会话或任一应用升级后，先跑目标预检，再做一条轻量往返测试；把预检的非零退出码接入派工脚本，让派工停止在报错处。避免自动切换到另一套运行时。
 
 ## 其他路径与已验证范围
+
+直投是默认回报方式。接收器不可用时应报告失败。对于由当前 Codex 对话发起的短任务，可以在同一轮用 `zcode_wait` 等待原生 ZCode 回复，结果直接回到发起会话。此方式仅适用于有一个正在等待的 Codex 工具调用，不能把 worker 主动回报投递给其他 Codex 对话。以下队列方式均为明确选择的异步方案。
 
 - **原生桌面派工 + Codex CLI 异步回执**：如果 ZCode Desktop Host 可用而专用反向接收器离线，可以明确选择 CLI 回传。在 ZCode 通过桥接启动入口启动后，已实测 Codex 直接送入原生 ZCode 会话，V4 回执为 `delivery:startNow`，派工和 worker 回复均出现在原生对话。worker 使用 `codex queue --thread <UUID> --message "<receipt>" --resume`，尽管 CLI 报告无法主动唤醒主控，目标 Codex 桌面对话仍实际收到。使用此组合时，核对同一个原生 worker 和目标对话；每次以目标实际收到为准。现有 `preflight.js` 检查的是专用接收器版本，接收器离线时报阻塞符合预期。
 - **本机文件 + Codex CLI 回执**：已经在一个桌面原生会话实测。Codex 写一份含测试码的本地派工文件；启动后的原生 ZCode 会话读取文件，并在原生对话显示内容。worker 使用已安装的 `codex queue --thread <UUID> --message "<receipt>" --resume` 回传，随后在 Codex 目标对话确认收到。`queue` 可能入队成功但无法主动唤醒 Codex，必须读目标会话判断送达。这条路径仍需先触发原生 ZCode 会话，尚未验证从 Codex 自动唤醒它。

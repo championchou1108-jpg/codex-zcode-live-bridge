@@ -1,22 +1,29 @@
 import readline from 'node:readline';
+import path from 'node:path';
 import { ZCodeBridge } from './bridge.js';
 
 const bridge = new ZCodeBridge();
+const workspacePath = { type: 'string', description: 'Absolute path of the target ZCode project. Set it explicitly to dispatch to that project, regardless of the active draft or tab.' };
 const tools = [
   { name: 'zcode_status', description: 'Read the active ZCode Desktop workspace through its existing renderer. Sends no message.', inputSchema: { type: 'object', properties: {} } },
-  { name: 'zcode_sessions', description: 'List exact native ZCode conversation IDs in the active desktop workspace. Sends no message.', inputSchema: { type: 'object', properties: {} } },
-  { name: 'zcode_read', description: 'Read the specified existing ZCode Desktop conversation and its recent visible messages.', inputSchema: { type: 'object', properties: { sessionId: { type: 'string' }, messageLimit: { type: 'integer', minimum: 1, maximum: 100 } }, required: ['sessionId'] } },
-  { name: 'zcode_send', description: 'Send a message into an exact existing ZCode Desktop conversation through its current runtime. For a busy conversation, set requestedDelivery=guide to steer the running turn; inspect the returned delivery and do not treat enqueue as immediate. startNow interrupts the current turn and starts a new one. Never guess a session ID.', inputSchema: { type: 'object', properties: { sessionId: { type: 'string' }, message: { type: 'string' }, commandId: { type: 'string', description: 'Optional stable UUID to reuse if an uncertain request is retried.' }, requestedDelivery: { type: 'string', enum: ['guide', 'startNow', 'queue'] } }, required: ['sessionId', 'message'] } },
-  { name: 'zcode_wait', description: 'Wait up to 25 seconds for a reply to a previous zcode_send. Pass its exact sessionId, message, and baselineTurn; repeat as needed. A needs_attention result means the human should use ZCode Desktop.', inputSchema: { type: 'object', properties: { sessionId: { type: 'string' }, message: { type: 'string' }, baselineTurn: { type: 'integer' }, timeoutMs: { type: 'integer', minimum: 0, maximum: 25000 } }, required: ['sessionId', 'message', 'baselineTurn'] } },
+  { name: 'zcode_sessions', description: 'List exact native ZCode conversation IDs in the specified workspace, or in the active workspace if omitted. Sends no message.', inputSchema: { type: 'object', properties: { workspacePath } } },
+  { name: 'zcode_read', description: 'Read the specified existing ZCode Desktop conversation and its recent visible messages.', inputSchema: { type: 'object', properties: { workspacePath, sessionId: { type: 'string' }, messageLimit: { type: 'integer', minimum: 1, maximum: 100 } }, required: ['sessionId'] } },
+  { name: 'zcode_send', description: 'Send a message into an exact existing ZCode Desktop conversation. For a busy conversation, guide can queue; inspect actual delivery. startNow interrupts the current turn and starts a new one. Never guess a session ID.', inputSchema: { type: 'object', properties: { workspacePath, sessionId: { type: 'string' }, message: { type: 'string' }, commandId: { type: 'string', description: 'Optional stable UUID to reuse if an uncertain request is retried.' }, requestedDelivery: { type: 'string', enum: ['guide', 'startNow', 'queue'] } }, required: ['sessionId', 'message'] } },
+  { name: 'zcode_wait', description: 'Wait up to 25 seconds for a reply to a previous zcode_send. Pass the same workspacePath, sessionId, message, and baselineTurn; repeat as needed. A needs_attention result means the human should use ZCode Desktop.', inputSchema: { type: 'object', properties: { workspacePath, sessionId: { type: 'string' }, message: { type: 'string' }, baselineTurn: { type: 'integer' }, timeoutMs: { type: 'integer', minimum: 0, maximum: 25000 } }, required: ['sessionId', 'message', 'baselineTurn'] } },
 ];
 
 async function invoke(name, args) {
+  const target = args.workspacePath;
+  if (target !== undefined && (typeof target !== 'string' || !path.isAbsolute(target))) {
+    throw new Error('workspacePath must be an absolute project path');
+  }
+  const workspace = target === undefined ? undefined : path.normalize(target);
   switch (name) {
     case 'zcode_status': return bridge.status();
-    case 'zcode_sessions': return bridge.sessions();
-    case 'zcode_read': return bridge.read(args.sessionId, args.messageLimit ?? 40);
-    case 'zcode_send': return bridge.send(args.sessionId, args.message, args.commandId, undefined, args.requestedDelivery);
-    case 'zcode_wait': return bridge.wait(args.sessionId, args.message, args.baselineTurn, args.timeoutMs ?? 20000);
+    case 'zcode_sessions': return bridge.sessions(workspace);
+    case 'zcode_read': return bridge.read(args.sessionId, args.messageLimit ?? 40, workspace);
+    case 'zcode_send': return bridge.send(args.sessionId, args.message, args.commandId, workspace, args.requestedDelivery);
+    case 'zcode_wait': return bridge.wait(args.sessionId, args.message, args.baselineTurn, args.timeoutMs ?? 20000, workspace);
     default: throw new Error(`Unknown tool: ${name}`);
   }
 }

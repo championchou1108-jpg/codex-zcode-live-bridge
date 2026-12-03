@@ -44,11 +44,23 @@ ZCode 会话 → 本机回环 HTTP + 会话令牌 → Codex app tools pipe → �
 3. 在 Codex 中注册 MCP：`codex mcp add zcode-live -- node '<仓库绝对路径>\src\mcp.js'`。重开 Codex 对话后用 `zcode_status`、`zcode_sessions` 检查连接。正在运行的 Codex 对话也能直接运行 `node src/cli.js status`。
 4. 在 ZCode 打开目标项目和 worker 对话。记下 ZCode 的 `sess_...` 会话 ID、主控 Codex 对话 ID、验收 Codex 对话 ID。首次配置：`node src/create_push_routes.js <主控UUID> <验收UUID> <一个或多个sess_UUID>`。它创建被 Git 忽略的 `push-routes.local.json`，不会覆盖已有文件。
 5. 从**有 `CODEX_APP_TOOLS_PIPE_PATH` 的活跃 Codex 工具进程**运行 `start_push_daemon.ps1`。`http://127.0.0.1:9239/health` 应返回 `running:true`。普通独立终端没有 Codex app tools pipe，不能启动可用的反向通路。Codex Desktop 重启后需要重新启动该服务。
-6. 对新建的 ZCode 会话运行 `node src/register_push_route.js <sess_UUID> --test=none --workspace='<项目绝对路径>'`，登记路由并把**不含令牌**的回报命令送到该会话。`--test=both` 会让 worker 分别向主控和验收发送测试标记，确认时才使用。
+6. 对新建的 ZCode 会话运行 `node src/register_push_route.js <sess_UUID> --controller=<Codex目标UUID> --test=none --workspace='<项目绝对路径>'`，登记路由并把**不含令牌**的回报命令送到该会话。`--test=both` 会让 worker 分别向主控和验收发送测试标记，确认时才使用。
 
-如果专用回传接收器未配置，可明确选择已经实测的 **原生桌面派工 + Codex CLI 异步回执**。详见[排障与恢复手册](docs/troubleshooting.md#其他路径与已验证范围)。
+回报默认直投。接收器离线时，当前发起对话可用 `zcode_wait` 读回。只有明确选择异步回执时才使用 `codex queue`。详见[排障与恢复手册](docs/troubleshooting.md#其他路径与已验证范围)。
 
 ## 日常派工与回报
+
+需要主控自动收到交付、异常或决策时，统一从 `dispatch.js` 派工：
+
+```powershell
+node src/dispatch.js --workspace '<项目绝对路径>' --session '<sess_UUID>' --controller '<Codex目标UUID>' --prompt-file '<UTF-8 派工文件>'
+```
+
+派工前会验证项目里的精确 worker，并要求接收器通过鉴权核对目标 Codex 对话。接收器离线、配置不匹配或接收器未更新到支持该检查的版本，都会在派工前停止。运行中只请求 `guide`，若 ZCode 实际入队，就报告 `queued` 并保留原 `commandId`，无需重发。`admitted` 表示 ZCode 接受任务，交付是否已达仍需从目标对话核验。
+
+短任务可以明确选择 `--reply inline` 并省略 `--controller`，让发起派工的 Codex 对话在同一轮读回 ZCode 回复。它不需要回传接收器。普通进展可留在原生对话或按明确约定选择异步队列。
+
+通过 MCP 派工时，在 `zcode_sessions`、`zcode_send`、`zcode_read` 和 `zcode_wait` 都传入同一个绝对 `workspacePath`，并使用列表返回的原生 `sessionId`。桌面切换到空白草稿或其他项目也能命中指定工作区。当前 Codex 会话若还没加载新 MCP 工具定义，可用下方带工作区路径的 CLI。
 
 先用 `node src/cli.js sessions '<项目绝对路径>'` 找到准确会话 ID。对忙碌会话需要立即送达时：
 
