@@ -37,7 +37,7 @@ async function checkRoutes(options) {
   const routeCount = routes && typeof routes === 'object' && !Array.isArray(routes) ? Object.keys(routes).length : 0;
   const route = options.session && routeCount ? routes[options.session] : undefined;
   return {
-    status: isPort(config?.port) && routeCount && isId(config?.acceptanceThreadId) ? 'configured' : 'invalid',
+    status: isPort(config?.port) && routeCount && (config?.acceptanceThreadId == null || isId(config.acceptanceThreadId)) ? 'configured' : 'invalid',
     port: isPort(config?.port) ? config.port : undefined,
     routeCount,
     workerRegistered: options.session ? Boolean(route) : null,
