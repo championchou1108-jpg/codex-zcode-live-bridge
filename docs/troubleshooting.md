@@ -13,6 +13,8 @@ node src/preflight.js --workspace '<project path>' --session '<sess_UUID>' --con
 
 第一条只检查基础连接。第二条用实际目标核对 ZCode Desktop Host 的会话清单、路由配置及接收器。没有指定验收对话时可以省略 `--acceptance`，脚本仍会检查当前接收器要求的验收配置是否存在。若要检查另一份本地配置，传入 `--routes '<local JSON path>'`。预检不启动应用或服务，不发送消息。输出不包含令牌、对话 ID、正文或 pipe 路径。退出码 `0` 表示这组检查通过，`2` 表示当前连接或目标未就绪，`1` 表示参数或脚本错误。
 
+重要派工通过 `src/dispatch.js`，它会额外调用鉴权后的接收器检查，确认实际接收器正在使用指定 worker 与目标对话的映射。旧版接收器不支持 `/route/check`，需要在有授权的情况下更新后再用。派给 worker 的回报命令会带 `--expect-thread=<UUID>`，回传时接收器再次核对，避免派工后修改路由导致发错人。`queued`、`admitted` 和目标实际收到是三种不同状态。
+
 | 观察 | 先检查 | 如何恢复 |
 | --- | --- | --- |
 | `desktop.status=debug_endpoint_unreachable` | 正在运行的 ZCode 是否以预期的本机调试端口启动。普通快捷方式通常不带参数。ZCode 可能缩到托盘，启动第二个实例不能为已有实例补参数。 | 在有权限的情况下使用项目 README 的原生桥启动方式。先确认没有活跃工作，再执行需要重启的操作。 |
