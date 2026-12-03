@@ -20,6 +20,7 @@ node src/preflight.js --workspace '<project path>' --session '<sess_UUID>' --con
 | `desktop.status=debug_endpoint_unreachable` | 正在运行的 ZCode 是否以预期的本机调试端口启动。普通快捷方式通常不带参数。ZCode 可能缩到托盘，启动第二个实例不能为已有实例补参数。 | 在有权限的情况下使用项目 README 的原生桥启动方式。先确认没有活跃工作，再执行需要重启的操作。 |
 | `renderer_not_unique` 或 `host_unavailable` | 端口能打开，但找不到唯一可用的 Desktop renderer，或应用升级后 Host 服务接口变了。 | 核对实际窗口和版本，用只读 `node src/cli.js status` 检查 Host。协议兼容性在端口恢复后再判断。 |
 | `target=missing` | 是否确实查的是目标项目和原生 `sess_` ID。独立 app-server 能读回的会话可能没有桌面任务索引。 | 从 Desktop 侧栏确认目标会话。若会话只有 CLI 历史，保留记录并使用获准的 Desktop 原生入口。 |
+| `UNIQUE constraint failed: tasks.host_id, tasks.task_id` | Windows 上用不同分隔符或带尾部分隔符的路径打开同一工作区，旧桥接可能把路径别名作为不同的 Host 工作区键传入快照接口。 | 更新桥接后用 `cli.js read` 重读同一 ID。它会统一路径，若快照同步仍冲突，只读原生消息并返回 `readSource: "native_messages"`。该备用读回不提供可靠的轮次序号或待批准状态，无需清理任务索引、重启或重发。 |
 | `receiver.status=unreachable` | 回传进程是否真的监听配置端口。现有进程退出和根本没启动需要分别确认。 | 检查启动输出和配置，通过获准方式从当前 Codex Desktop 工具进程启动接收器。 |
 | `receiver.status=unhealthy` | HTTP `/health` 返回 `503`。当前实现会读取配置并向 Codex Host 请求 `tools/list`，所以监听仍在也可能是配置无效或应用重启后的旧 pipe。 | 检查本机接收器日志和路由配置，从当前 Codex 工具进程恢复。不要复制、打印或转交 pipe 和令牌。 |
 | `routes.status=invalid`、`workerRegistered=false` 或 `controllerMatches=false` | 核对当前的目标 ID。旧主控或验收对话退役后，历史路由即使仍在文件里也可能不能使用。 | 只登记当前需要的会话与目标。用 `node src/codex_push_route.js <sess_UUID> --check` 检查 worker 命令，避免手抄令牌。 |

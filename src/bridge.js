@@ -2,8 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { withZcodePage } from './cdp.js';
 import {
   matchingReply,
+  normalizeWorkspacePath,
+  publicSessionMessages,
   publicSnapshot,
   sendExpression,
+  sessionMessagesExpression,
   sessionsExpression,
   snapshotExpression,
   workspaceExpression,
@@ -25,9 +28,19 @@ export class ZCodeBridge {
   }
 
   async read(sessionId, messageLimit = 40, workspacePath) {
+    if (!Number.isSafeInteger(messageLimit) || messageLimit < 0) throw new Error('messageLimit must be a nonnegative integer');
     return this.withPage(async page => {
-      await this.requireSession(page, sessionId, workspacePath);
-      return publicSnapshot(await page.evaluate(snapshotExpression(sessionId, messageLimit, workspacePath)));
+      const session = await this.requireSession(page, sessionId, workspacePath);
+      try {
+        return publicSnapshot(await page.evaluate(snapshotExpression(sessionId, messageLimit, workspacePath)));
+      } catch (error) {
+        if (!String(error.message).includes('UNIQUE constraint failed: tasks.host_id, tasks.task_id')) throw error;
+        // Snapshot loading may synchronize the task index. Read the transcript directly on this collision.
+        if (messageLimit === 0) return publicSessionMessages(session, [], 0);
+        const limit = Math.min(100, Math.max(20, messageLimit * 5));
+        const raw = await page.evaluate(sessionMessagesExpression(sessionId, limit, workspacePath));
+        return publicSessionMessages(session, raw, messageLimit);
+      }
     });
   }
 
@@ -67,17 +80,23 @@ export class ZCodeBridge {
   }
 
   async requireSession(page, sessionId, workspacePath) {
+    workspacePath = normalizeWorkspacePath(workspacePath);
     const sessions = await page.evaluate(sessionsExpression(workspacePath));
-    if (Array.isArray(sessions) && sessions.some(session => session.sessionId === sessionId)) return;
+    const session = Array.isArray(sessions) ? sessions.find(item => item.sessionId === sessionId) : undefined;
+    if (session) {
+      const { title, status, mode, updatedAt } = session;
+      return { sessionId, title, status, mode, updatedAt };
+    }
     // A newly created V4 session is readable before its first prompt but is not yet indexed.
     if (workspacePath) {
       const draft = await page.evaluate(snapshotExpression(sessionId, 0, workspacePath));
-      if (draft?.meta?.taskId === sessionId && draft.meta.workspacePath === workspacePath) return;
+      if (draft?.meta?.taskId === sessionId && normalizeWorkspacePath(draft.meta.workspacePath) === workspacePath) {
+        const { title, status, mode, updatedAt } = draft.meta;
+        return { sessionId, title, status, mode, updatedAt };
+      }
     }
-    if (!Array.isArray(sessions) || !sessions.some(session => session.sessionId === sessionId)) {
-      throw new Error(workspacePath
-        ? `Session ${sessionId} is not in ZCode workspace ${workspacePath}.`
-        : `Session ${sessionId} is not in the active ZCode workspace. Open its workspace in ZCode and call zcode_sessions again.`);
-    }
+    throw new Error(workspacePath
+      ? `Session ${sessionId} is not in ZCode workspace ${workspacePath}.`
+      : `Session ${sessionId} is not in the active ZCode workspace. Open its workspace in ZCode and call zcode_sessions again.`);
   }
 }

@@ -1,4 +1,14 @@
 import { randomUUID } from 'node:crypto';
+import path from 'node:path';
+
+export function normalizeWorkspacePath(workspacePath) {
+  if (!workspacePath) return workspacePath;
+  const windows = /^[a-z]:[\\/]|^[\\/]{2}[^\\/]/i.test(workspacePath);
+  const parser = windows ? path.win32 : path;
+  const normalized = parser.normalize(workspacePath);
+  const { root } = parser.parse(normalized);
+  return root + normalized.slice(root.length).replace(windows ? /[\\/]+$/ : /\/+$/, '');
+}
 
 const prelude = `
 function findWorkspace() {
@@ -67,7 +77,7 @@ export function workspaceExpression() {
 
 export function sessionsExpression(workspacePath) {
   return expression(`
-    const target = ${JSON.stringify(workspacePath ?? null)};
+    const target = ${JSON.stringify(normalizeWorkspacePath(workspacePath) ?? null)};
     const args = { ...(target ? { workspacePath: target } : workspace), includeArchived: false, limit: 100 };
     return await svc.zcodeSessionService.listSessions(args);
   `);
@@ -75,9 +85,19 @@ export function sessionsExpression(workspacePath) {
 
 export function snapshotExpression(sessionId, messageLimit = 40, workspacePath) {
   return expression(`
-    const target = ${JSON.stringify(workspacePath ?? null)};
+    const target = ${JSON.stringify(normalizeWorkspacePath(workspacePath) ?? null)};
     return await svc.zcodeTaskService.getTaskSnapshot({
       taskId: ${JSON.stringify(sessionId)}, ...(target ? { workspacePath: target } : workspace), messageLimit: ${messageLimit}
+    });
+  `);
+}
+
+export function sessionMessagesExpression(sessionId, limit, workspacePath) {
+  return expression(`
+    const target = ${JSON.stringify(normalizeWorkspacePath(workspacePath) ?? null)};
+    return await svc.zcodeAgentService.readSessionMessages({
+      sessionId: ${JSON.stringify(sessionId)}, ...(target ? { workspacePath: target } : workspace),
+      limit: ${limit}, direction: 'backward'
     });
   `);
 }
@@ -94,7 +114,7 @@ export function sendExpression(sessionId, message, commandId = randomUUID(), wor
     commandId,
     code: expression(`
       const envelope = ${JSON.stringify(envelope)};
-      const target = ${JSON.stringify(workspacePath ?? null)};
+      const target = ${JSON.stringify(normalizeWorkspacePath(workspacePath) ?? null)};
       envelope.clientId = clientId();
       return await svc.zcodeAgentService.sendConversationCommandV4({
         workspacePath: target || workspace.workspacePath,
@@ -120,6 +140,19 @@ export function publicSnapshot(snapshot) {
       timestamp: m.timestamp,
     })),
   };
+}
+
+export function publicSessionMessages(session, rawMessages, messageLimit) {
+  if (!Array.isArray(rawMessages)) throw new Error('ZCode native messages have an unexpected shape');
+  const messages = rawMessages.flatMap(({ info, parts = [] }) => {
+    if (!info || info.sessionId !== session.sessionId || !['user', 'assistant'].includes(info.role) ||
+        info.synthetic || info.visibility === 'model-only' || info.semantics?.uiVisibility === 'hidden') return [];
+    const content = parts.filter(p => p.type === 'text' && !p.synthetic && p.visibility !== 'model-only')
+      .map(p => p.text ?? '').join('');
+    if (!content) return [];
+    return [{ id: info.messageId, role: info.role, turnIndex: info.turnIndex ?? null, content, timestamp: info.time?.created }];
+  });
+  return { ...session, readSource: 'native_messages', pendingPermissions: null, messages: messageLimit === 0 ? [] : messages.slice(-messageLimit) };
 }
 
 export function matchingReply(snapshot, message, baselineTurn) {
