@@ -59,3 +59,21 @@ test('inline reading gives the same initiating chat a result without a return ro
   });
   assert.equal(result, 0);
 });
+
+test('a scoped receiver check and the worker instruction use the same client', async () => {
+  const returnClient = path.resolve('isolated-relay', 'src', 'codex_push_route.js');
+  let checked;
+  const result = await dispatch({ ...request, returnClient }, {
+    verifyReturn: async (session, controller, client) => { checked = { session, controller, client }; },
+    bridge: {
+      sessions: async () => [{ sessionId: request.session }],
+      send: async (_session, text) => {
+        assert.deepEqual(checked, { session: request.session, controller: request.controller, client: returnClient });
+        assert.ok(text.includes(`"${returnClient}"`));
+        return { status: 'accepted', delivery: 'startNow', baselineTurn: 1 };
+      },
+    },
+    report: () => {},
+  });
+  assert.equal(result, 0);
+});

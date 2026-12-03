@@ -6,9 +6,10 @@ import { codexAppTool, codexHostRequest } from './codex_pipe.js';
 
 const configPath = fileURLToPath(new URL('../push-routes.local.json', import.meta.url));
 const runtimePath = fileURLToPath(new URL('../push-runtime.local.json', import.meta.url));
+const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
 async function loadConfig() {
   const config = JSON.parse(await readFile(configPath, 'utf8'));
-  if (!Number.isInteger(config.port) || config.port < 1 || config.port > 65535 || !config.routes || Object.keys(config.routes).length < 1 || !/^[0-9a-f-]{36}$/i.test(config.acceptanceThreadId ?? '')) {
+  if (!Number.isInteger(config.port) || config.port < 1 || config.port > 65535 || !config.routes || Object.keys(config.routes).length < 1 || (config.acceptanceThreadId != null && !uuid.test(config.acceptanceThreadId))) {
     throw new Error('Invalid push route configuration');
   }
   return config;
@@ -58,6 +59,10 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     const targetThreadId = destination === 'acceptance' ? config.acceptanceThreadId : route.targetThreadId;
+    if (!uuid.test(targetThreadId ?? '')) {
+      res.writeHead(409).end('Destination route is not configured');
+      return;
+    }
     if ((req.url === '/route/check' || body.expectedThreadId !== undefined) &&
         (typeof body.expectedThreadId !== 'string' || body.expectedThreadId.toLowerCase() !== targetThreadId?.toLowerCase())) {
       res.writeHead(409).end('Destination mapping differs');
