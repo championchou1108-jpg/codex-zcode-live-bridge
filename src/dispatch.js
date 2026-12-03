@@ -7,10 +7,10 @@ import { parseArgs, promisify } from 'node:util';
 import { ZCodeBridge } from './bridge.js';
 
 const run = promisify(execFile);
-const routeClient = fileURLToPath(new URL('./codex_push_route.js', import.meta.url));
+const defaultRouteClient = fileURLToPath(new URL('./codex_push_route.js', import.meta.url));
 const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
 
-async function checkDirect(session, controller) {
+async function checkDirect(session, controller, routeClient) {
   try {
     const { stdout } = await run(process.execPath, [routeClient, session, '--check', `--expect-thread=${controller}`], { windowsHide: true });
     const result = JSON.parse(stdout);
@@ -19,21 +19,25 @@ async function checkDirect(session, controller) {
   throw new Error('Exact direct return route was not verified. No task was sent. Check the receiver and target mapping.');
 }
 
-export async function dispatch({ workspace, session, controller, reply = 'push', commandId = randomUUID(), message, waitMs = 20_000 }, {
+export async function dispatch({ workspace, session, controller, reply = 'push', returnClient, commandId = randomUUID(), message, waitMs = 20_000 }, {
   bridge = new ZCodeBridge(), verifyReturn = checkDirect, report = row => console.log(JSON.stringify(row)),
 } = {}) {
   if (typeof workspace !== 'string' || !path.isAbsolute(workspace) || typeof session !== 'string' || !session.startsWith('sess_') || !uuid.test(session.slice(5)) || !uuid.test(commandId)) {
     throw new Error('Use an absolute --workspace, an exact --session and an optional UUID --command-id.');
   }
-  if (!['push', 'inline'].includes(reply) || (reply === 'push' ? !uuid.test(controller ?? '') : controller !== undefined)) {
+  if (!['push', 'inline'].includes(reply) || (reply === 'push' ? !uuid.test(controller ?? '') : controller !== undefined || returnClient !== undefined)) {
     throw new Error('--reply push requires the exact --controller UUID. --reply inline returns only to the initiating Codex chat.');
   }
+  if (returnClient !== undefined && (typeof returnClient !== 'string' || !path.isAbsolute(returnClient) || path.basename(returnClient) !== 'codex_push_route.js')) {
+    throw new Error('--return-client must be the absolute path of a trusted codex_push_route.js.');
+  }
+  const routeClient = path.normalize(returnClient ?? defaultRouteClient);
   if (!Number.isInteger(waitMs) || waitMs < 0 || waitMs > 25_000 || !message?.trim()) throw new Error('Specify a nonempty prompt and a wait in 0–25000 ms.');
 
   workspace = path.normalize(workspace);
   const sessions = await bridge.sessions(workspace);
   if (!sessions.some(item => item.sessionId === session)) throw new Error('The requested session is not listed in this workspace. No task was sent.');
-  if (reply === 'push') await verifyReturn(session, controller);
+  if (reply === 'push') await verifyReturn(session, controller, routeClient);
 
   const returnNote = reply === 'push'
     ? `最终回报使用以下固定直投命令："${process.execPath}" "${routeClient}" ${session} --expect-thread=${controller} "<回报>"。如果未确认送达，在当前 ZCode 对话保留回执并说明；不要改目标或改用 codex queue。`
@@ -58,13 +62,13 @@ export async function dispatch({ workspace, session, controller, reply = 'push',
 async function main() {
   const { values: args } = parseArgs({ options: {
     workspace: { type: 'string' }, session: { type: 'string' }, controller: { type: 'string' },
-    reply: { type: 'string' }, 'command-id': { type: 'string' }, 'prompt-file': { type: 'string' }, 'wait-ms': { type: 'string' },
+    reply: { type: 'string' }, 'return-client': { type: 'string' }, 'command-id': { type: 'string' }, 'prompt-file': { type: 'string' }, 'wait-ms': { type: 'string' },
   } });
   if (!args['prompt-file']) throw new Error('Use --prompt-file <UTF-8 file>.');
   const message = (await readFile(args['prompt-file'], 'utf8')).replace(/^\uFEFF/, '');
   process.exitCode = await dispatch({
     workspace: args.workspace, session: args.session, controller: args.controller,
-    reply: args.reply, commandId: args['command-id'], message,
+    reply: args.reply, returnClient: args['return-client'], commandId: args['command-id'], message,
     waitMs: args['wait-ms'] === undefined ? undefined : Number(args['wait-ms']),
   });
 }
