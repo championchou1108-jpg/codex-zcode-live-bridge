@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ZCodeBridge } from '../src/bridge.js';
-import { matchingReply, sendExpression, sessionsExpression, snapshotExpression } from '../src/zcode.js';
+import { matchingReply, sendExpression, sessionMessagesExpression, sessionsExpression, snapshotExpression } from '../src/zcode.js';
 
 test('refuses a session outside the active workspace before sending', async () => {
   let calls = 0;
@@ -42,11 +42,11 @@ test('encodes message content as data inside the renderer expression', () => {
 });
 
 test('targets an explicit workspace without carrying the displayed workspace identity', () => {
-  const path = 'F:\\临时存放点\\Zcode-Zhiying';
+  const path = 'F:\\example\\project';
   const sessions = sessionsExpression(path);
   const snapshot = snapshotExpression('sess_target', 1, path);
   const { code: send } = sendExpression('sess_target', 'handoff', '11111111-1111-4111-8111-111111111111', path);
-  for (const code of [sessions, snapshot, send]) assert.match(code, /Zcode-Zhiying/);
+  for (const code of [sessions, snapshot, send]) assert.match(code, /example/);
   assert.match(send, /!target && workspace\.workspaceIdentity/);
 });
 
@@ -54,4 +54,37 @@ test('puts a one-shot busy delivery override in the V4 payload', () => {
   const { code } = sendExpression('sess_target', 'steer this turn', '11111111-1111-4111-8111-111111111111', undefined, 'guide');
   assert.match(code, /requestedDelivery/);
   assert.match(code, /guide/);
+});
+
+test('explicit Windows path aliases resolve to the same Host workspace key', () => {
+  const alias = 'F:/example/team/../project/';
+  const registered = 'F:\\example\\project';
+  assert.equal(sessionsExpression(alias), sessionsExpression(registered));
+  assert.equal(snapshotExpression('sess_target', 3, alias), snapshotExpression('sess_target', 3, registered));
+  assert.equal(sessionMessagesExpression('sess_target', 20, alias), sessionMessagesExpression('sess_target', 20, registered));
+});
+
+test('index collision reads native transcript text without replaying or mutating the task', async () => {
+  const sessionId = 'sess_target';
+  const workspace = 'F:/example/project';
+  const calls = [];
+  const page = { evaluate: async code => {
+    calls.push(code);
+    if (code === sessionsExpression(workspace)) return [{ sessionId, title: 'Worker', status: 'running', mode: 'build' }];
+    if (code === snapshotExpression(sessionId, 2, workspace)) throw new Error('Uncaught (in promise) Error: UNIQUE constraint failed: tasks.host_id, tasks.task_id');
+    if (code === sessionMessagesExpression(sessionId, 20, workspace)) return [
+      { info: { sessionId, role: 'user', synthetic: true }, parts: [{ type: 'text', text: 'hidden reminder' }] },
+      { info: { sessionId: 'another_worker', role: 'assistant' }, parts: [{ type: 'text', text: 'wrong target' }] },
+      { info: { sessionId, role: 'user', messageId: 'prompt' }, parts: [{ type: 'text', text: 'Check current state' }] },
+      { info: { sessionId, role: 'assistant', messageId: 'reply' }, parts: [{ type: 'reasoning', text: 'internal' }, { type: 'text', text: 'Still working' }] },
+    ];
+    assert.fail('Unexpected Host call');
+  } };
+  const bridge = new ZCodeBridge(async fn => fn(page));
+  const result = await bridge.read(sessionId, 2, workspace);
+  assert.equal(result.readSource, 'native_messages');
+  assert.equal(result.status, 'running');
+  assert.equal(result.pendingPermissions, null);
+  assert.deepEqual(result.messages.map(m => m.content), ['Check current state', 'Still working']);
+  assert.equal(calls.length, 3);
 });
