@@ -50,6 +50,18 @@ ZCode 会话 → 本机回环 HTTP + 会话令牌 → Codex app tools pipe → �
 
 ## 日常派工与回报
 
+需要主控自动收到交付、异常或决策时，统一从 `dispatch.js` 派工：
+
+```powershell
+node src/dispatch.js --workspace '<项目绝对路径>' --session '<sess_UUID>' --controller '<Codex目标UUID>' --prompt-file '<UTF-8 派工文件>'
+```
+
+派工前会验证项目里的精确 worker，并要求接收器通过鉴权核对目标 Codex 对话。接收器离线、配置不匹配或接收器未更新到支持该检查的版本，都会在派工前停止。运行中只请求 `guide`，若 ZCode 实际入队，就报告 `queued` 并保留原 `commandId`，无需重发。`admitted` 表示 ZCode 接受任务，交付是否已达仍需从目标对话核验。
+
+短任务可以明确选择 `--reply inline` 并省略 `--controller`，让发起派工的 Codex 对话在同一轮读回 ZCode 回复。它不需要回传接收器。普通进展可留在原生对话或按明确约定选择异步队列。
+
+通过 MCP 派工时，在 `zcode_sessions`、`zcode_send`、`zcode_read` 和 `zcode_wait` 都传入同一个绝对 `workspacePath`，并使用列表返回的原生 `sessionId`。桌面切换到空白草稿或其他项目也能命中指定工作区。当前 Codex 会话若还没加载新 MCP 工具定义，可用下方带工作区路径的 CLI。
+
 先用 `node src/cli.js sessions '<项目绝对路径>'` 找到准确会话 ID。对忙碌会话需要立即送达时：
 
 ```powershell
