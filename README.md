@@ -13,6 +13,10 @@ Codex 对话 ◀──回报── ZCode 原生会话
 - **运行要求 / Requirements:** Windows、Node.js 22+，以及已登录的 Codex Desktop 和 ZCode Desktop。
 - **使用前注意 / Compatibility:** 依赖两个桌面应用的内部接口，应用升级可能需要调整；忙碌时使用 `startNow` 会中断 ZCode 会话当前轮次。
 
+## 协作指南 / Collaboration Guide
+
+团队分工、会话复用、并发档位、派单和验收模板见 [Codex 与 ZCode 协作指南 / Collaboration Guide](docs/collaboration.md)。
+
 ## 排障与恢复 / Troubleshooting
 
 应用重启、升级或主控换对话后，先运行 `node src/preflight.js` 检查两段连接。要核对具体项目、worker 和回传目标，见 [排障与恢复手册 / Troubleshooting runbook](docs/troubleshooting.md)。预检通过后，再用一条带唯一测试码的原生对话往返确认。
